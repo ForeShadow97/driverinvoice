@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driver Invoice Creator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        /* Styles that only activate when printing to a paper or saving as a PDF file */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #pdfPrintInvoice, #pdfPrintInvoice * {
+                visibility: visible;
+            }
+            #pdfPrintInvoice {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                padding: 0;
+                margin: 0;
+            }
+            /* Removes browser standard header URL and date timestamps from printing page edges */
+            @page {
+                size: auto;
+                margin: 15mm;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-3 sm:p-6 text-gray-800 font-sans">
+
+    <div class="max-w-4xl mx-auto bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+        <header class="text-center border-b border-gray-100 pb-4 mb-6">
+            <h1 class="text-3xl font-black text-gray-900">🚕 Taxi Statement Engine</h1>
+            <p class="text-gray-500 text-sm mt-1">Smart Fuzzy Parser: Native Print System Engine Edition</p>
+        </header>
+
+        <div id="setupView" class="block bg-gray-50 p-6 rounded-xl border border-gray-200 text-center">
+            <h2 class="text-lg font-bold text-gray-800 mb-2">Ready to compile a new batch?</h2>
+            <p class="text-gray-500 text-sm mb-4 max-w-md mx-auto">This opens a fresh logging stream for the month. Your data auto-saves safely.</p>
+            <button onclick="startNewSession()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl transition cursor-pointer shadow-sm">
+                🏁 Start New Statement Period
+            </button>
+        </div>
+
+        <div id="activeView" class="hidden space-y-6">
+            <div class="flex items-center justify-between bg-blue-50 p-4 rounded-xl border border-blue-100">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-3 w-3 relative">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                    </span>
+                    <div>
+                        <p class="text-sm font-bold text-blue-950">Statement Period Active</p>
+                        <p id="liveCounter" class="text-xs text-blue-800">0 valid jobs recorded so far</p>
+                    </div>
+                </div>
+                <button onclick="finishAndGeneratePDF()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition cursor-pointer shadow-sm">
+                    🔒 Finish Statement & Export PDF
+                </button>
+            </div>
+
+            <div>
+                <label class="block text-gray-700 font-bold mb-1.5 text-sm">Paste Raw Chat Blocks:</label>
+                <textarea id="bulkInput" rows="8" class="w-full p-4 border border-gray-200 rounded-xl bg-gray-50 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Paste text here..."></textarea>
+                <button onclick="processInputText()" class="mt-2 w-full bg-gray-900 hover:bg-black text-white text-sm font-bold py-2.5 rounded-xl transition cursor-pointer">
+                    📥 Extract & Add Valid Jobs
+                </button>
+            </div>
+
+            <div class="border border-gray-200 rounded-xl overflow-hidden bg-white">
+                <div class="bg-gray-50 p-3 border-b border-gray-200">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Working Table Preview</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-gray-100 border-b border-gray-200 text-gray-600 font-bold">
+                                <th class="p-3">Date</th>
+                                <th class="p-3">Route Details</th>
+                                <th class="p-3 text-right">Price</th>
+                            </tr>
+                        </thead>
+                        <tbody id="liveTableBody" class="divide-y divide-gray-100 text-gray-700">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="hidden print:block">
+        <div id="pdfPrintInvoice" class="p-4 text-gray-900 bg-white leading-relaxed font-sans">
+            <div class="flex justify-between items-start border-b-2 border-gray-300 pb-6 mb-8">
+                <div>
+                    <h1 class="text-3xl font-black tracking-tight text-gray-900 uppercase">Driver Summary Statement</h1>
+                    <p class="text-sm text-gray-500 font-semibold mt-1">Compiled WhatsApp Bookings Invoice</p>
+                </div>
+                <div class="text-right text-sm text-gray-400">
+                    <p class="font-bold text-gray-900">Generated Date:</p>
+                    <p id="pdfGeneratedDate">--/--/----</p>
+                </div>
+            </div>
+
+            <table class="w-full text-left text-sm mb-8">
+                <thead>
+                    <tr class="border-b border-gray-400 text-gray-800 font-bold">
+                        <th class="py-3 px-2">Date</th>
+                        <th class="py-3 px-2">Pick-Up Area</th>
+                        <th class="py-3 px-2">Drop-Off Target</th>
+                        <th class="py-3 px-2 text-right">Fare</th>
+                    </tr>
+                </thead>
+                <tbody id="pdfTableBody" class="divide-y divide-gray-200 text-gray-700">
+                    </tbody>
+                <tfoot>
+                    <tr class="font-black text-base border-t border-gray-400 text-gray-950">
+                        <td colspan="3" class="py-4 px-2 text-right uppercase tracking-wider text-xs font-bold text-gray-500">Total Account Owed:</td>
+                        <td id="pdfGrandTotal" class="py-4 px-2 text-right text-gray-900 text-lg border-b-2 border-double border-gray-900">£0.00</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let sessionJobs = JSON.parse(localStorage.getItem('taxi_session_jobs')) || null;
+        renderAppState();
+
+        function renderAppState() {
+            const setupView = document.getElementById('setupView');
+            const activeView = document.getElementById('activeView');
+            const liveTableBody = document.getElementById('liveTableBody');
+            const liveCounter = document.getElementById('liveCounter');
+
+            if (sessionJobs === null) {
+                setupView.classList.remove('hidden');
+                activeView.classList.add('hidden');
+            } else {
+                setupView.classList.add('hidden');
+                activeView.classList.remove('hidden');
+
+                liveTableBody.innerHTML = "";
+                let runningTotal = 0;
+
+                sessionJobs.forEach(job => {
+                    const priceVal = parseFloat(job.price) || 0;
+                    runningTotal += priceVal;
+                    liveTableBody.innerHTML += `
+                        <tr class="hover:bg-gray-50/50">
+                            <td class="p-3 font-medium whitespace-nowrap">${job.date || 'N/A'}</td>
+                            <td class="p-3">
+                                <div class="text-gray-900 font-semibold"><span class="text-green-600 font-bold">From:</span> ${job.pickUp || 'Unknown'}</div>
+                                <div class="text-gray-500"><span class="text-blue-600 font-bold">To:</span> ${job.dropOff || 'As Directed'}</div>
+                            </td>
+                            <td class="p-3 text-right font-bold text-gray-900">£${priceVal.toFixed(2)}</td>
+                        </tr>
+                    `;
+                });
+
+                liveCounter.innerText = `${sessionJobs.length} valid jobs cataloged. Balance: £${runningTotal.toFixed(2)}`;
+            }
+        }
+
+        function startNewSession() {
+            sessionJobs = [];
+            localStorage.setItem('taxi_session_jobs', JSON.stringify(sessionJobs));
+            renderAppState();
+        }
+
+        function processInputText() {
+            const textarea = document.getElementById('bulkInput');
+            const rawText = textarea.value;
+            if(!rawText.trim()) return;
+
+            const messageBlocks = rawText.split(/(?=pick-up location|pickup location|pickup:|from:)/i);
+            let addedCount = 0;
+
+            messageBlocks.forEach(block => {
+                if (!block.trim()) return;
+
+                const lines = block.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+                
+                let pickUp = "";
+                let dropOff = "";
+                let date = "";
+                let price = 0;
+
+                for (let line of lines) {
+                    const explicitPriceMatch = line.match(/£\s*(\d+(?:\.\d{2})?)/i);
+                    if (explicitPriceMatch) {
+                        price = parseFloat(explicitPriceMatch[1]);
+                        break;
+                    }
+                }
+
+                if (price === 0) {
+                    for (let i = 0; i < lines.length; i++) {
+                        if (lines[i].toLowerCase().match(/(?:price|quoted price|account|fare)/i)) {
+                            const nextLineVal = lines[i+1] ? lines[i+1].match(/\d+/) : null;
+                            if (nextLineVal) price = parseFloat(nextLineVal[0]);
+                            else {
+                                const directNum = lines[i].match(/\d+/);
+                                if (directNum) price = parseFloat(directNum[0]);
+                            }
+                        }
+                    }
+                }
+
+                for (let i = 0; i < lines.length; i++) {
+                    if (lines[i].toLowerCase().match(/(?:pick-up date|pickup date|date:)/i)) {
+                        date = lines[i+1] ? lines[i+1].split(/\sat\s/i)[0] : "";
+                        break;
+                    }
+                }
+                if (!date) {
+                    const months = /(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+                    for (let line of lines) {
+                        if (line.match(months) || line.match(/\d{1,2}[\/\-]\d{1,2}/)) {
+                            date = line.split(/\sat\s/i)[0];
+                            break;
+                        }
+                    }
+                }
+
+                for (let i = 0; i < lines.length; i++) {
+                    const lineLower = lines[i].toLowerCase();
+                    
+                    if (lineLower.match(/(?:pick-up location|pickup location|pickup:|from:)/i)) {
+                        const stripped = lines[i].replace(/(?:pick-up location|pickup location|pickup:|from:)/i, '').replace(/^[\s:]+/, '').trim();
+                        pickUp = stripped.length > 2 ? stripped : (lines[i+1] || "");
+                    }
+                    else if (lineLower.match(/(?:drop-off location|dropoff location|dropoff:|to:)/i)) {
+                        const stripped = lines[i].replace(/(?:drop-off location|dropoff location|dropoff:|to:)/i, '').replace(/^[\s:]+/, '').trim();
+                        dropOff = stripped.length > 2 ? stripped : (lines[i+1] || "");
+                    }
+                }
+
+                if (!pickUp && lines.length >= 2) pickUp = lines[0];
+                if (!dropOff && lines.length >= 3) dropOff = lines[1];
+                if (!date) date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+                pickUp = (pickUp || "Unknown").toString().replace(/^[\s:]+/, '').trim();
+                dropOff = (dropOff || "As Directed").toString().replace(/^[\s:]+/, '').trim();
+                date = (date || "N/A").toString().replace(/^[\s:]+/, '').trim();
+
+                if (price > 0 && pickUp) {
+                    let isDuplicate = sessionJobs.some(item => 
+                        item.pickUp === pickUp && 
+                        item.price === price &&
+                        item.date === date
+                    );
+
+                    if (!isDuplicate) {
+                        sessionJobs.push({ date, pickUp, dropOff, price });
+                        addedCount++;
+                    }
+                }
+            });
+
+            localStorage.setItem('taxi_session_jobs', JSON.stringify(sessionJobs));
+            textarea.value = ""; 
+            renderAppState();
+
+            if (addedCount > 0) {
+                alert(`Success! Found and added ${addedCount} jobs.`);
+            } else {
+                alert("Could not extract details. Ensure your text contains a numeric price value!");
+            }
+        }
+
+        function finishAndGeneratePDF() {
+            if (!sessionJobs || sessionJobs.length === 0) return;
+
+            const pdfTableBody = document.getElementById('pdfTableBody');
+            const pdfGrandTotal = document.getElementById('pdfGrandTotal');
+            const pdfDateStamp = document.getElementById('pdfGeneratedDate');
+
+            const today = new Date();
+            pdfDateStamp.innerText = today.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+            pdfTableBody.innerHTML = "";
+            let overallTotal = 0;
+
+            sessionJobs.forEach(job => {
+                const priceVal = parseFloat(job.price) || 0;
+                overallTotal += priceVal;
+                
+                pdfTableBody.innerHTML += `
+                    <tr style="page-break-inside: avoid;">
+                        <td class="py-3 px-2 font-medium" style="vertical-align: top;">${job.date || 'N/A'}</td>
+                        <td class="py-3 px-2" style="vertical-align: top; max-w-xs; word-break: break-word;">${job.pickUp || 'Unknown'}</td>
+                        <td class="py-3 px-2" style="vertical-align: top; max-w-xs; word-break: break-word;">${job.dropOff || 'As Directed'}</td>
+                        <td class="py-3 px-2 text-right font-bold text-gray-900" style="vertical-align: top;">£${priceVal.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+
+            pdfGrandTotal.innerText = '£' + overallTotal.toFixed(2);
+
+            // Directly invoke Chrome's hardware print manager window 
+            window.print();
+
+            // Ask to reset after window closes
+            setTimeout(() => {
+                if(confirm("Did your statement print or save successfully? Click OK to reset the workspace table for next month.")) {
+                    sessionJobs = null;
+                    localStorage.removeItem('taxi_session_jobs');
+                    renderAppState();
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
